@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Zajonc a švábi</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@500;700;800&display=swap" rel="stylesheet">
+<style>
+:root{
+  /* Chladná laboratorní paleta. Celá plocha je scéna se čtyřmi dráhami, ovládání plave nad ní. */
+  --bg:#EEF1F5; --cell:#E2E9F1; --card:#FFFFFF; --ink:#1B2430; --on-ink:#FFFFFF; --muted:#5E6B7B;
+  --pill:#E6EBF1; --accent:#2F6BFF;
+  --floor:#FBFCFD; --wall:#AEBACA; --lit:#FFF1BE; --dark:#222A34; --lamp:#F2B705; --roach:#7A4A27;
+  --shadow:0 8px 28px rgba(27,36,48,.16);
+  --font:'Nunito',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --bg:#10151B; --cell:#1A222B; --card:#222C37; --ink:#E9EEF4; --on-ink:#10151B; --muted:#9AA8B8;
+    --pill:#2C3744; --accent:#6C97FF;
+    --floor:#2D3846; --wall:#49586C; --lit:#6A5C2C; --dark:#07090C; --lamp:#FFD04A; --roach:#A06A3E;
+    --shadow:0 8px 28px rgba(0,0,0,.45);
+    color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#10151B; --cell:#1A222B; --card:#222C37; --ink:#E9EEF4; --on-ink:#10151B; --muted:#9AA8B8;
+  --pill:#2C3744; --accent:#6C97FF;
+  --floor:#2D3846; --wall:#49586C; --lit:#6A5C2C; --dark:#07090C; --lamp:#FFD04A; --roach:#A06A3E;
+  --shadow:0 8px 28px rgba(0,0,0,.45);
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden}
+body{background:var(--bg);color:var(--ink);font-family:var(--font);font-size:16px;line-height:1.45}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
+.title{position:fixed;top:16px;left:20px;font-size:20px;font-weight:800;pointer-events:none}
+.toolbar{position:fixed;top:12px;right:12px;display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;max-width:calc(100vw - 190px)}
+.floatcol{position:fixed;top:60px;right:12px;width:min(380px,calc(100vw - 24px));max-height:calc(100% - 190px);overflow:auto}
+.panel{background:var(--card);border-radius:20px;padding:16px 18px;box-shadow:var(--shadow)}
+.panel[hidden]{display:none}
+.panel p{margin:0 0 10px;font-size:15px;font-weight:500}
+.panel p:last-child{margin-bottom:0}
+.panel .caveat{font-weight:700}
+.dock{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);display:flex;gap:18px;flex-wrap:wrap;justify-content:center;align-items:center;
+  background:var(--card);border-radius:30px;padding:10px 14px;box-shadow:var(--shadow);width:max-content;max-width:calc(100vw - 24px)}
+.pills{display:flex;gap:4px}
+.pill{border:0;border-radius:999px;padding:8px 15px;background:var(--pill);color:var(--ink);font:inherit;font-weight:700;font-size:14px;cursor:pointer;transition:background .15s;white-space:nowrap}
+.pill:hover{filter:brightness(.96)}
+.pill[aria-pressed="true"]{background:var(--ink);color:var(--on-ink)}
+.pill.primary{background:var(--accent);color:#fff;padding:9px 22px}
+.pill.float{box-shadow:var(--shadow);background:var(--card)}
+.pill.float[aria-pressed="true"]{background:var(--ink);color:var(--on-ink)}
+.pill:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.toast{position:fixed;left:50%;bottom:92px;transform:translate(-50%,20px);background:var(--ink);color:var(--on-ink);padding:10px 20px;border-radius:999px;font-weight:700;font-size:14px;opacity:0;pointer-events:none;transition:opacity .2s,transform .2s}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+@media (max-width:560px){
+  .dock{gap:10px;padding:10px;border-radius:24px}
+  .pill{padding:8px 12px;font-size:13px}
+  .toast{bottom:90px}
+  .title{font-size:17px}
+}
+@media (prefers-reduced-motion:reduce){.toast{transition:none}}
+</style>
+</head>
+<body>
+<canvas id="stage" aria-label="Čtyři dráhy: přímá dráha a bludiště, vždy sám a s dalšími švábi"></canvas>
+<div class="title">Zajonc a švábi</div>
+
+<div class="toolbar">
+  <button class="pill float" id="tg-info" aria-pressed="false">O pokusu</button>
+  <button class="pill float" id="full">Celá obrazovka</button>
+</div>
+
+<div class="floatcol">
+  <section class="panel" id="panel-info" hidden>
+    <p>Zajonc a jeho kolegové chtěli otestovat, zda se účinek objevuje i u zvířat, u nichž nelze jednoduše vysvětlovat jev strachem z hodnocení v lidském smyslu.</p>
+    <p id="mode-text"></p>
+    <p class="caveat">Bylo to názorné podpoření teorie, ale nesmíme je vydávat za konečný důkaz: přímá preregistrovaná replikace z roku 2020 potvrdila spíše zpomalování při publiku a klasický pozitivní efekt u jednoduché dráhy nenašla. Znázornění je jen schematické.</p>
+  </section>
+</div>
+
+<div class="dock" role="group" aria-label="Ovládání">
+  <button class="pill primary" id="run">Spustit pokus</button>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+(function(){
+  var $=function(id){return document.getElementById(id)};
+  var K=0.7;
+  var HW=4,WT=1.6,OW=HW+WT;
+  var GEO={
+    straight:{wx:50,wy:0,bw:135.2,bh:19.2,
+      walls:[[-1,-OW,101,OW]],floors:[[-1,-HW,101,HW]],
+      start:[-16,-8,0,8],goal:[100,-8,116,8],goalC:[108,0]},
+    maze:{wx:40,wy:-4,bw:115.2,bh:47.2,
+      walls:[[-1,-OW,40+OW,OW],[40-OW,-18-OW,40+OW,0],[40-OW,-18-OW,81,-18+OW],[40-OW,0,40+OW,18+WT]],
+      floors:[[-1,-HW,40+HW,HW],[40-HW,-18-HW,40+HW,0],[40-HW,-18-HW,81,-18+HW],[40-HW,0,40+HW,18]],
+      start:[-16,-8,0,8],goal:[80,-26,96,-10],goalC:[88,-18]}
+  };
+  var CELLS=[{task:'straight',col:0},{task:'straight',col:1},{task:'maze',col:0},{task:'maze',col:1}];
+  var SPEC={
+    '1969':{straight0:[[10,0,1.2,0]],straight1:[[8.2,0,1,0],[8.8,0,0.7,-2],[9.4,0,0.9,2]],
+            maze0:[[14,0,1.2,0]],maze1:[[17.5,1,1,0],[16.2,1,0.8,-2],[18.6,1,1.1,2]]},
+    '2020':{straight0:[[10,0,1.2,0]],straight1:[[10.6,0,1,0],[11.2,0,0.7,-2],[10.1,0,0.9,2]],
+            maze0:[[14,0,1.2,0]],maze1:[[16.8,1,1,0],[15.9,1,0.8,-2],[18,1,1.1,2]]}
+  };
+  var BADGE={'1969':{straight:['rychleji','#178372'],maze:['pomaleji','#C95F1B']},
+             '2020':{straight:['bez zrychlení','#5E6B7B'],maze:['pomaleji','#C95F1B']}};
+  var TEXT={
+    '1969':'V roce 1969 sledovali šváby: jednou probíhali jednoduchou přímou dráhu, podruhé složitějším bludištěm. V původní studii byla přítomnost dalších švábů spojena s rychlejším během v jednoduché úloze a pomalejším během v té složitější.',
+    '2020':'Přímá preregistrovaná replikace z roku 2020 potvrdila spíše zpomalování při publiku a klasický pozitivní efekt u jednoduché dráhy nenašla.'
+  };
+
+  function rand(a,b){return a+Math.random()*(b-a)}
+  function makeTimeline(task,T,det,w0){
+    var st,dist,waits;
+    if(task==='straight'){dist=116;waits=w0;st=[['w',w0],['m',108,0]]}
+    else{
+      dist=114+36*det;waits=w0+0.4+det*1.3;st=[['w',w0],['m',40,0],['w',0.4]];
+      for(var i=0;i<det;i++)st.push(['m',40,18],['w',1.0],['m',40,0],['w',0.3]);
+      st.push(['m',40,-18],['m',88,-18]);
+    }
+    var v=dist/(T-waits),t=0,pos=[-8,0],head=0,list=[];
+    st.forEach(function(s){
+      if(s[0]==='w'){list.push({t0:t,t1:t+s[1],from:pos,to:pos,h:head,wait:true});t+=s[1]}
+      else{var dx=s[1]-pos[0],dy=s[2]-pos[1],dur=Math.hypot(dx,dy)/v;head=Math.atan2(dy,dx);
+        list.push({t0:t,t1:t+dur,from:pos,to:[s[1],s[2]],h:head,wait:false});t+=dur;pos=[s[1],s[2]]}
+    });
+    return {list:list,total:t};
+  }
+  function at(tl,t){
+    var l=tl.list,seg=l[l.length-1];
+    for(var i=0;i<l.length;i++){if(t<=l[i].t1){seg=l[i];break}}
+    var k=seg.wait||seg.t1===seg.t0?0:Math.min(1,Math.max(0,(t-seg.t0)/(seg.t1-seg.t0)));
+    return {x:seg.from[0]+(seg.to[0]-seg.from[0])*k,y:seg.from[1]+(seg.to[1]-seg.from[1])*k,h:seg.h,moving:!seg.wait&&t<tl.total};
+  }
+  function build(mode,jit){
+    var out={};
+    CELLS.forEach(function(c){
+      var k=c.task+c.col;
+      out[k]=SPEC[mode][k].map(function(sp){
+        var T=sp[0]*(jit?1+rand(-0.03,0.03):1);
+        return {tl:makeTimeline(c.task,T,sp[1],sp[2]),off:sp[3]};
+      });
+    });
+    return out;
+  }
+
+  var state={mode:'1969',sim:0,started:false,done:false,tls:null};
+  state.tls=build(state.mode,false);
+
+  var toastTimer=null;
+  function toast(msg){var el=$('toast');el.textContent=msg;el.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(function(){el.classList.remove('show')},2200)}
+  function reset(){state.sim=0;state.started=false;state.done=false;state.tls=build(state.mode,false)}
+  function setMode(m){
+    state.mode=m;$('mode-text').textContent=TEXT[m];reset();
+  }
+  $('run').onclick=function(){state.tls=build(state.mode,true);state.sim=0;state.started=true;state.done=false};
+  $('tg-info').onclick=function(){var p=$('panel-info');p.hidden=!p.hidden;$('tg-info').setAttribute('aria-pressed',p.hidden?'false':'true')};
+  $('full').onclick=function(){
+    try{
+      if(document.fullscreenElement){document.exitFullscreen()}
+      else{var p=document.documentElement.requestFullscreen();if(p&&p.catch){p.catch(function(){toast('Celou obrazovku tu prohlížeč nepovolil, zkus F11')})}}
+    }catch(e){toast('Celou obrazovku tu prohlížeč nepovolil, zkus F11')}
+  };
+  document.addEventListener('keydown',function(e){if(e.code==='Space'&&document.activeElement===document.body){e.preventDefault();$('run').click()}});
+  setMode('1969');
+  if(window.innerWidth>=900){$('panel-info').hidden=false;$('tg-info').setAttribute('aria-pressed','true')}
+
+  var canvas=$('stage'),ctx=canvas.getContext('2d'),W=0,H=0,dpr=1;
+  function resize(){dpr=window.devicePixelRatio||1;W=window.innerWidth;H=window.innerHeight;canvas.width=Math.round(W*dpr);canvas.height=Math.round(H*dpr)}
+  window.addEventListener('resize',resize);resize();
+
+  var cs=function(){var s=getComputedStyle(document.documentElement),o={};
+    ['bg','cell','floor','wall','lit','dark','lamp','roach','ink','muted','accent'].forEach(function(n){o[n]=s.getPropertyValue('--'+n).trim()});return o};
+
+  function layout(){
+    var top=64,bot=104,gap=12,pad=16,availH=H-top-bot,land=W>=640&&W>=H*0.95,cells=[],heads=null;
+    if(land){
+      var headH=26,cw=(W-pad*2-gap)/2,ah=availH-headH-gap;
+      var h1=Math.max(100,Math.min(190,ah*0.32)),h2=ah-h1-gap,y1=top+headH,y2=y1+h1+gap;
+      cells=[{x:pad,y:y1,w:cw,h:h1},{x:pad+cw+gap,y:y1,w:cw,h:h1},{x:pad,y:y2,w:cw,h:h2},{x:pad+cw+gap,y:y2,w:cw,h:h2}];
+      heads=[{x:pad+cw/2,y:top+8,t:'Sám'},{x:pad+cw+gap+cw/2,y:top+8,t:'S dalšími švábi'}];
+    }else{
+      var wts=[0.17,0.17,0.33,0.33],tot=availH-3*gap,y=top,cw2=W-pad*2;
+      cells=wts.map(function(w_){var c={x:pad,y:y,w:cw2,h:Math.max(80,tot*w_)};y+=c.h+gap;return c});
+    }
+    return {cells:cells,heads:heads,land:land};
+  }
+
+  function roach(x,y,ang,L,t,mv,col){
+    ctx.save();ctx.translate(x,y);ctx.rotate(ang);
+    var sw=Math.sin(t)*mv;ctx.strokeStyle=col;ctx.lineWidth=Math.max(1,0.3*L);ctx.lineCap='round';
+    [-1,0,1].forEach(function(i){var ph=(i%2?1:-1)*sw;
+      ctx.beginPath();ctx.moveTo(i*0.9*L,0);ctx.lineTo(i*0.9*L+ph*0.8*L,-1.9*L);ctx.moveTo(i*0.9*L,0);ctx.lineTo(i*0.9*L-ph*0.8*L,1.9*L);ctx.stroke()});
+    var aw=Math.sin(t*0.35)*0.25;ctx.lineWidth=Math.max(1,0.18*L);
+    ctx.beginPath();ctx.moveTo(2*L,-0.4*L);ctx.lineTo(3.6*L,(-1.2+aw)*L);ctx.moveTo(2*L,0.4*L);ctx.lineTo(3.6*L,(1.2-aw)*L);ctx.stroke();
+    ctx.fillStyle=col;ctx.beginPath();ctx.ellipse(0,0,2*L,1.15*L,0,0,Math.PI*2);ctx.fill();
+    ctx.beginPath();ctx.ellipse(1.7*L,0,0.8*L,0.75*L,0,0,Math.PI*2);ctx.fill();
+    ctx.fillStyle='rgba(255,255,255,0.22)';ctx.beginPath();ctx.ellipse(-0.3*L,-0.3*L,1.2*L,0.35*L,0,0,Math.PI*2);ctx.fill();
+    ctx.restore();
+  }
+  function rrect(x,y,w,h,r){ctx.beginPath();if(ctx.roundRect){ctx.roundRect(x,y,w,h,r)}else{ctx.rect(x,y,w,h)}}
+
+  var last=0,finishedToast=false;
+  function draw(ts){
+    var dt=Math.min(0.1,(ts-last)/1000||0);last=ts;
+    var c=cs(),lay=layout(),tt=performance.now()/1000;
+    ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,W,H);
+    ctx.fillStyle=c.bg;ctx.fillRect(0,0,W,H);
+
+    if(state.started&&!state.done){
+      state.sim+=dt/K;
+      var maxT=0;CELLS.forEach(function(cc){state.tls[cc.task+cc.col].forEach(function(o){if(o.tl.total>maxT)maxT=o.tl.total})});
+      if(state.sim>=maxT+0.8){state.done=true;toast('Jednoduchá dráha rychleji, bludiště pomaleji')}
+    }
+
+    if(lay.heads){
+      ctx.fillStyle=c.ink;ctx.font='700 16px Nunito, system-ui, sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';
+      lay.heads.forEach(function(h){ctx.fillText(h.t,h.x,h.y)});
+    }
+
+    CELLS.forEach(function(cell,i){
+      var r=lay.cells[i],g=GEO[cell.task];
+      ctx.fillStyle=c.cell;rrect(r.x,r.y,r.w,r.h,18);ctx.fill();
+      var topA=34,botA=10;
+      var s=Math.max(1,Math.min((r.w-24)/g.bw,(r.h-topA-botA)/g.bh,7));
+      var cx=r.x+r.w/2,cy=r.y+topA+(r.h-topA-botA)/2;
+      var fx=function(x){return cx+(x-g.wx)*s},fy=function(y){return cy+(y-g.wy)*s};
+      var R=function(q,fill,grow){grow=grow||0;ctx.fillStyle=fill;ctx.fillRect(fx(q[0]-grow),fy(q[1]-grow),(q[2]-q[0]+2*grow)*s,(q[3]-q[1]+2*grow)*s)};
+
+      var lab=cell.task==='straight'?'Přímá dráha':'Bludiště';
+      if(!lay.land)lab+=cell.col?', s dalšími švábi':', sám';
+      ctx.fillStyle=c.muted;ctx.font='700 14px Nunito, system-ui, sans-serif';ctx.textAlign='left';ctx.textBaseline='middle';
+      ctx.fillText(lab,r.x+16,r.y+19);
+
+      g.walls.forEach(function(q){R(q,c.wall)});
+      R(g.start,c.wall,WT);R(g.goal,c.wall,WT);R(g.start,c.lit);R(g.goal,c.dark);
+      g.floors.forEach(function(q){R(q,c.floor)});
+      var gr=ctx.createRadialGradient(fx(-8),fy(0),0,fx(-8),fy(0),16*s);
+      gr.addColorStop(0,'rgba(255,214,102,0.5)');gr.addColorStop(1,'rgba(255,214,102,0)');
+      ctx.fillStyle=gr;ctx.fillRect(fx(-24),fy(-16),36*s,32*s);
+      ctx.fillStyle=c.lamp;ctx.beginPath();ctx.arc(fx(-8),fy(-3.6),1.6*s,0,Math.PI*2);ctx.fill();
+      var fs=Math.max(10,Math.min(14,2.2*s));
+      ctx.font='700 '+fs+'px Nunito, system-ui, sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';
+      ctx.fillStyle=c.muted;ctx.fillText('Start',fx(-8),fy(5.6));
+      ctx.fillStyle='#9AA8B8';ctx.fillText('Cíl',fx(g.goalC[0]),fy(g.goalC[1]));
+
+      var L=1.45*s,items=state.tls[cell.task+cell.col],draws=[];
+      items.forEach(function(o,k){
+        var p=at(o.tl,state.started?state.sim:0);
+        draws.push({k:k,x:fx(p.x-Math.sin(p.h)*o.off),y:fy(p.y+Math.cos(p.h)*o.off),h:p.h,mv:p.moving});
+      });
+      draws.sort(function(a,b){return b.k-a.k}).forEach(function(d){
+        roach(d.x,d.y,d.h,L,tt*20+d.k*2.1,d.mv?1:0.12,c.roach);
+        if(d.k===0&&cell.col===1){
+          ctx.strokeStyle=c.accent;ctx.lineWidth=2.5;ctx.beginPath();
+          ctx.arc(d.x+Math.cos(d.h)*0.8*L,d.y+Math.sin(d.h)*0.8*L,3.3*L,0,Math.PI*2);ctx.stroke();
+        }
+      });
+
+      if(cell.col===1&&state.started){
+        var a=(state.sim-items[0].tl.total)/0.6;
+        if(a>0){
+          var b=BADGE[state.mode][cell.task];
+          ctx.font='700 14px Nunito, system-ui, sans-serif';
+          var w=ctx.measureText(b[0]).width+28;
+          ctx.globalAlpha=Math.min(1,a);ctx.fillStyle=b[1];rrect(cx-w/2,r.y+8,w,26,13);ctx.fill();
+          ctx.fillStyle='#fff';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(b[0],cx,r.y+21);
+          ctx.globalAlpha=1;
+        }
+      }
+    });
+    requestAnimationFrame(draw);
+  }
+  requestAnimationFrame(draw);
+})();
+</script>
+</body>
+</html>
